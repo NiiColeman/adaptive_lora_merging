@@ -1,0 +1,34 @@
+# OfficeHome: 65 classes, 4 domains (the paper does not give the order; the standard one).
+data:
+  name: OfficeHome
+  root: data/office_home
+  domains: [Art, Clipart, Product, Real World]
+  train_fraction: 0.8
+  cache: data/cache/alm
+
+model: vit_base_patch16_224   # timm, pretrained on ImageNet
+
+# One adapter per domain. The classifier head is a LoRA target: it keeps its random
+# initialisation and each adapter carries its own update of it.
+lora:
+  r: 8
+  alpha: 32
+  dropout: 0.05
+  target_modules: [qkv, fc1, fc2, head]
+
+training:          # per domain, AdamW
+  epochs: 7
+  batch_size: 32
+  lr: 1.0e-4
+
+coefficients:      # alpha_i = sigmoid(c_i) * b, b = 1 + (b_max - 1) * sigmoid(b_raw); Adam
+  b_max: [1.0, 3.0, 5.0]
+  samples_per_class: [1, 5]   # buffer: images per class from each seen domain
+  epochs: 10
+  batch_size: 32
+  lr: 1.0e-3
+
+merging:           # PEFT add_weighted_adapter
+  methods: [task_arithmetic, ties, dare_ties]
+  fixed_weights: [1, 3, 5]
+  density: 0.2

@@ -1,0 +1,33 @@
+# Quick CPU check: ViT-Tiny, two PACS domains, 8 images per class, short training.
+data:
+  name: PACS
+  root: data/PACS
+  domains: [photo, cartoon]
+  train_fraction: 0.75
+  max_per_class: 8
+  cache: data/cache/alm
+
+model: vit_tiny_patch16_224
+
+lora:
+  r: 8
+  alpha: 32
+  dropout: 0.05
+  target_modules: [qkv, fc1, fc2, head]
+
+training:
+  epochs: 1
+  batch_size: 16
+  lr: 1.0e-4
+
+coefficients:
+  b_max: [1.0, 3.0]
+  samples_per_class: [1, 2]
+  epochs: 2
+  batch_size: 8
+  lr: 1.0e-3
+
+merging:
+  methods: [task_arithmetic, ties, dare_ties]
+  fixed_weights: [1, 3]
+  density: 0.2
