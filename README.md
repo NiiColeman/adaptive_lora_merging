@@ -4,7 +4,7 @@
 University of Pisa · University of Warwick · \*equal contribution
 
 NeurIPS 2024 Workshop on Adaptive Foundation Models ·
-[Paper](https://openreview.net/forum?id=tlB5eonGEk) ·
+[Paper](https://openreview.net/forum?id=tlB5eonGEk) ([PDF](paper/ALM_NeurIPS2024_AFM.pdf)) ·
 [Workshop page](https://neurips.cc/virtual/2024/104897) ·
 [Poster](paper/ALM_NeurIPS2024_AFM_poster.png)
 
@@ -187,3 +187,15 @@ arithmetic, TIES and DARE-TIES.
 | `src/alm/train.py` | the continual-learning loop (Algorithm 1), with the shared classifier's training mask |
 | `configs/` | PACS, OfficeHome, DomainNet; CIFAR-100 and ImageNet-R split into 10 class-incremental tasks (`*_cil`); a quick CPU check (`smoke.yaml`) |
 | `scripts/` | `run_all.sh` (all runs of one setup), `summarize.py` (accuracy grids, learned coefficients; the paper's tables with `--paper`), `paper_tables.py` (tables typeset like the paper's, PDF and PNG) |
+
+## Citation
+
+```bibtex
+@inproceedings{coleman2024adaptive,
+  title     = {Adaptive {LoRA} Merging for Efficient Domain Incremental Learning},
+  author    = {Coleman, Eric Nuertey and Quarantiello, Luigi and Hurtado, Julio and Lomonaco, Vincenzo},
+  booktitle = {NeurIPS 2024 Workshop on Adaptive Foundation Models},
+  year      = {2024},
+  url       = {https://openreview.net/forum?id=tlB5eonGEk}
+}
+```
