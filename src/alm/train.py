@@ -1,7 +1,8 @@
-"""One domain-incremental run (Algorithm 1 of the paper) on one benchmark with one seed.
+"""One continual-learning run (Algorithm 1 of the paper) on one benchmark with one seed.
 
-For each domain in order: train a LoRA adapter on it, then merge all the adapters so far and
-test on every domain seen. Every setting of the paper's tables uses the same trained adapters:
+For each step in order (a domain, or in class-incremental runs a task): train a LoRA adapter on
+it, then merge all the adapters so far and test on every step seen, over all classes. Every
+setting of the paper's tables uses the same trained adapters:
 
 - fixed coefficients: every adapter gets the same weight W (Table 1, left);
 - adaptive coefficients: for each buffer size (samples per class) and b_max, a coefficient
@@ -33,18 +34,19 @@ def masked_cross_entropy(logits, targets, classes):
     return F.cross_entropy(logits.masked_fill(~keep, float("-inf")), targets)
 
 
-def train_adapter(model, images, labels, cfg, device, generator, log=print):
-    """Train the active adapter (and the shared head, if any) with AdamW and cross-entropy.
+def train_adapter(model, images, labels, index, cfg, device, generator, log=print):
+    """Train the active adapter (and the shared head, if any) on the images at `index`, with AdamW
+    and cross-entropy.
 
-    As in L2P, classes that do not occur in this domain are masked out of the loss during training
-    (not at test time). In PACS and OfficeHome every domain has every class, so there it changes nothing.
+    As in L2P, classes that do not occur in this step are masked out of the loss during training (not
+    at test time). In domain-incremental runs every domain has every class, so there it changes nothing.
     """
-    classes = labels.unique().to(device)
+    classes = labels[index].unique().to(device)
     optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=float(cfg["lr"]))
     model.train()
     for epoch in range(cfg["epochs"]):
         losses = []
-        for x, y in batches(images, labels, cfg["batch_size"], generator):
+        for x, y in batches(images, labels, cfg["batch_size"], generator, index):
             with autocast(device):
                 loss = masked_cross_entropy(model(to_input(x, device)).float(), y.to(device), classes)
             optimizer.zero_grad(set_to_none=True)
@@ -69,13 +71,14 @@ def fit_coefficients(model, learner, names, images, labels, cfg, device, generat
 
 
 @torch.no_grad()
-def accuracy(model, images, labels, device):
+def accuracy(model, images, labels, index, device):
+    """Accuracy (%) on the images at `index`, over all classes."""
     model.eval()
     correct = 0
-    for x, y in batches(images, labels, 256):
+    for x, y in batches(images, labels, 256, index=index):
         with autocast(device):
             correct += (model(to_input(x, device)).argmax(1).cpu() == y).sum().item()
-    return 100 * correct / len(labels)
+    return 100 * correct / len(index)
 
 
 def run(config, seed, device, log=print):
@@ -99,15 +102,14 @@ def run(config, seed, device, log=print):
 
     def evaluate(weights, method):
         with merged(model, names, weights, method, merging["density"], seed_for(seed, "merge", len(names) - 1)):
-            return [accuracy(model, d.images[d.test], d.labels[d.test], device) for d in domains[:len(names)]]
+            return [accuracy(model, d.images, d.labels, d.test, device) for d in domains[:len(names)]]
 
     for domain in domains:
         log(f"domain {len(names) + 1}: {domain.name}")
         names.append(f"lora_{len(names)}")
         model = add_adapter(model, names[-1], config["lora"]).to(device)
-        train_adapter(model, domain.images[domain.train], domain.labels[domain.train], config["training"],
-                      device, generator, log)
-        result["individual"].append(accuracy(model, domain.images[domain.test], domain.labels[domain.test], device))
+        train_adapter(model, domain.images, domain.labels, domain.train, config["training"], device, generator, log)
+        result["individual"].append(accuracy(model, domain.images, domain.labels, domain.test, device))
         log(f"  adapter alone: {result['individual'][-1]:.2f}")
 
         for w in merging["fixed_weights"]:

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# All runs of one setup: PACS and OfficeHome with seeds 1, 10 and 42, one after the other.
+# All runs of one setup: each benchmark with seeds 1, 10 and 42, one after the other.
 #
 #   scripts/run_all.sh [name [key=value ...]]
+#   DATASETS="domainnet" scripts/run_all.sh main      # other configs (default: pacs officehome)
 #
 # Writes results/<name>/<dataset>/seed<N>/{results.json,train.log} (default name: main);
 # key=value pairs override the configs. Finished runs are skipped. GPU=<index> picks the GPU and
@@ -12,7 +13,7 @@ name=${1:-main}
 overrides=()
 for kv in "${@:2}"; do overrides+=(--set "$kv"); done
 
-for dataset in pacs officehome; do
+for dataset in ${DATASETS:-pacs officehome}; do
   for seed in 1 10 42; do
     out=results/$name/$dataset/seed$seed
     [[ -f $out/results.json ]] && continue

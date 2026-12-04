@@ -5,9 +5,10 @@ import pytest
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from alm.data import Domain, buffer, split  # noqa: E402
+from alm.data import Domain, batches, buffer, load_domains, split  # noqa: E402
 from alm.model import MERGED, CoefficientLearner, add_adapter, lora_layers, merged, weighted  # noqa: E402
 from alm.train import masked_cross_entropy  # noqa: E402
 
@@ -176,3 +177,51 @@ def test_buffer_is_balanced_drawn_from_training_images_and_nested(spc):
     assert set(first.tolist()) <= set(domains[0].train.tolist())
     larger = buffer(domains[:1], 5, seed=3)[0][:, 0, 0, 0].long().view(3, 5)
     assert torch.equal(larger[:, :spc].flatten(), first)
+
+
+def test_batches_at_an_index_match_batches_of_the_copied_subset():
+    images, labels = torch.arange(50).view(-1, 1, 1, 1).to(torch.uint8), torch.arange(50) % 3
+    index = torch.tensor([3, 7, 8, 20, 21, 30, 44, 45, 49])
+    for seed in (None, 4):
+        g = lambda: None if seed is None else torch.Generator().manual_seed(seed)  # noqa: E731
+        ours = list(batches(images, labels, 4, g(), index))
+        copied = list(batches(images[index], labels[index], 4, g()))
+        assert all(torch.equal(a[0], b[0]) and torch.equal(a[1], b[1]) for a, b in zip(ours, copied))
+
+
+def write_images(folder, names):
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in names:
+        Image.new("RGB", (8, 8), color=(len(name), 0, 0)).save(folder / name)
+
+
+def test_official_split_follows_the_lists(tmp_path):
+    for domain in ("clipart", "real"):
+        for cls in ("cat", "dog"):
+            write_images(tmp_path / domain / cls, [f"{domain}_{cls}_{i}.png" for i in range(3)])
+        (tmp_path / f"{domain}_train.txt").write_text(
+            "\n".join(f"{domain}/{c}/{domain}_{c}_{i}.png 0" for c in ("cat", "dog") for i in (0, 1)) + "\n")
+        (tmp_path / f"{domain}_test.txt").write_text(f"{domain}/dog/{domain}_dog_2.png 1\n")
+    cfg = {"name": "toy", "root": str(tmp_path), "domains": ["real", "clipart"], "split": "official",
+           "cache": str(tmp_path / "cache")}
+    classes, domains = load_domains(cfg, seed=0)
+    assert classes == ["cat", "dog"] and [d.name for d in domains] == ["real", "clipart"]
+    for d in domains:
+        assert d.images.shape == (5, 3, 224, 224)
+        assert len(d.train) == 4 and d.labels[d.train].tolist() == [0, 0, 1, 1] and d.labels[d.test].tolist() == [1]
+    again = load_domains(cfg, seed=0)[1]  # from the cache, memory-mapped
+    assert torch.equal(again[0].images, domains[0].images)
+
+
+def test_class_incremental_tasks_split_the_classes_and_keep_global_labels(tmp_path):
+    for c in range(6):
+        write_images(tmp_path / "data" / f"class{c}", [f"{i}.png" for i in range(5)])
+    cfg = {"name": "toy", "root": str(tmp_path / "data"), "tasks": 3, "train_fraction": 0.8, "cache": str(tmp_path / "cache")}
+    classes, tasks = load_domains(cfg, seed=1)
+    assert len(classes) == 6 and [t.name for t in tasks] == ["task 1", "task 2", "task 3"]
+    groups = [set(t.labels.tolist()) for t in tasks]
+    assert all(len(g) == 2 for g in groups) and set().union(*groups) == set(range(6))
+    for t in tasks:
+        assert torch.bincount(t.labels[t.train], minlength=6).max() == 4 and len(t.test) == 2
+    other = [set(t.labels.tolist()) for t in load_domains(cfg, seed=2)[1]]
+    assert other != groups  # the seed sets the class order

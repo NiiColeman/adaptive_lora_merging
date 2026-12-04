@@ -2,6 +2,6 @@ __pycache__/
 *.pyc
 .venv*/
 results/
-reference/
+RECOVERY.md
 data
 .pytest_cache/

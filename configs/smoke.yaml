@@ -13,7 +13,7 @@ lora:
   r: 8
   alpha: 32
   dropout: 0.05
-  target_modules: [qkv, fc1, fc2, head]
+  target_modules: [qkv, fc1, fc2]
 
 training:
   epochs: 1
@@ -25,7 +25,7 @@ coefficients:
   samples_per_class: [1, 2]
   epochs: 2
   batch_size: 8
-  lr: 1.0e-3
+  lr: 3.0e-3
 
 merging:
   methods: [task_arithmetic, ties, dare_ties]

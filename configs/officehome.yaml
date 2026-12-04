@@ -8,13 +8,15 @@ data:
 
 model: vit_base_patch16_224   # timm, pretrained on ImageNet
 
-# One adapter per domain. The classifier head is a LoRA target: it keeps its random
-# initialisation and each adapter carries its own update of it.
+# One adapter per domain on the attention and MLP layers. The classifier is shared by all
+# domains: it is trained with each new adapter (as in L2P) and not merged. The paper's setting,
+# where the classifier is a LoRA target and every adapter carries its own update of it, is
+# target_modules: [qkv, fc1, fc2, head] with coefficient lr 1e-3 (see the README).
 lora:
   r: 8
   alpha: 32
   dropout: 0.05
-  target_modules: [qkv, fc1, fc2, head]
+  target_modules: [qkv, fc1, fc2]
 
 training:          # per domain, AdamW
   epochs: 7
@@ -26,7 +28,7 @@ coefficients:      # alpha_i = sigmoid(c_i) * b, b = 1 + (b_max - 1) * sigmoid(b
   samples_per_class: [1, 5]   # buffer: images per class from each seen domain
   epochs: 10
   batch_size: 32
-  lr: 1.0e-3
+  lr: 3.0e-3         # 1e-3 barely moves alpha with the shared classifier; 1e-2 costs accuracy
 
 merging:           # PEFT add_weighted_adapter
   methods: [task_arithmetic, ties, dare_ties]

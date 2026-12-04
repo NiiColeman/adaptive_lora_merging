@@ -158,7 +158,10 @@ def main():
         raise SystemExit(f"no results in {args.root}")
     print(f"# {args.root.name}\n")
     for name, rs in runs.items():
-        paper_tables(rs, name) if args.paper else grids(rs, name, args.setting)
+        if not args.paper:
+            grids(rs, name, args.setting)
+        elif name in PAPER:
+            paper_tables(rs, name)
 
 
 if __name__ == "__main__":
